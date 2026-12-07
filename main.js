@@ -49,7 +49,7 @@ function create(){ // after loading the assets, they are actually used by this f
     // ui elements
     bossHealthBar = this.add.text(25, 25, "Boss Health: 10000");
     playerHealthBar = this.add.text(25, 775, "Player Health: 5 ");
-    timeTest = this.add.text(400, 25, "time: "); 
+    // timeTest = this.add.text(400, 25, "time: "); 
     // cirno and reimu i mean player and boss elements
     boss = this.physics.add.image(300, 200, "obama").setScale(0.1);
     player = this.physics.add.image(300, 700, "circle").setScale(.5);
@@ -150,7 +150,7 @@ function update(time, delta){ // this function is ran periodically to update the
 
     // ui updates
     bossHealthBar.setText("Boss Health: " + bossHp);
-    timeTest.setText("time: " + time + ", " + delta + "\nIF YOU ARE SEEING THIS, \nSOMETHING IS BUGGED");
+    //timeTest.setText("time: " + time + ", " + delta + "\nIF YOU ARE SEEING THIS, \nSOMETHING IS BUGGED");
     playerHealthBar.setText("Player Health: " + playerHp);
 
     // collision for the player shooting the boss
