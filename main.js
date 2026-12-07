@@ -6,11 +6,13 @@
 // import {player} from "player.js";
 // once i figure out how importing works for both javascript and phaser i'll uncomment this and move everything
 // update: enabling the import breaks the window display? will look into this later
+// double update: no more importing bc of the scene functions, EVERYTHING GONNA BE IN HERE YAAAAAAY
 
 var config = { // config for the game window (not a const because idk, maybe i wanna add gravity for a wind gimmick?)
     type: Phaser.AUTO,
     width: 600,
     height: 800,
+    backgroundColor: 0xa362d1,
     physics: {
         default: "arcade",
         arcade: {
@@ -19,62 +21,286 @@ var config = { // config for the game window (not a const because idk, maybe i w
         }
     },
     scene: {
-        preload: preload,
-        create: create,
-        update: update,
+        preload,
+        create,
+        update,
     }
 };
 
+
+// global variables and establishments (god forbid)
+
+let isShiftDown = false; //necessary for controlling slow movement, cannot be established in the function
+// let deltaTime = 0; // instantiate the delta time at 0, counts up every frame
+let playerBullets = [];
+let enemyBullets = [];
+let bossHp = 25000; // nice number
+let playerHp = 5;
+let prevRandom = NaN;
+let random = NaN;
+
 var game = new Phaser.Game(config); // creates a new "game" object with the config listed in the config object
 
-
 function preload(){ // loads all assets necessary for the game BEFORE it starts
-    this.load.image("whitebg", "assets/white.png");
+    this.load.image("circle", "assets/black-circle.png");
     this.load.image("obama", "assets/obama.jpg");
+    this.load.image("redcircle", "assets/Red-Circle-Transparent.png")
 }
 
 function create(){ // after loading the assets, they are actually used by this function
-    this.add.image(300, 400, "whitebg");
-    player = this.physics.add.image(50, 50, "obama");
-    player.setColliderWorldBounds(true);
+    // ui elements
+    bossHealthBar = this.add.text(25, 25, "Boss Health: 10000");
+    playerHealthBar = this.add.text(25, 775, "Player Health: 5 ");
+    timeTest = this.add.text(400, 25, "time: "); 
+    // cirno and reimu i mean player and boss elements
+    boss = this.physics.add.image(300, 200, "obama").setScale(0.1);
+    player = this.physics.add.image(300, 700, "circle").setScale(.5);
+    //player.setColliderWorldBounds(true);
 
-    this.cursors = this.input.keyboard.createCursorKeys();
+    this.physics.world.setBounds(0,0, 600, 800);
+
+    cursors = this.input.keyboard.createCursorKeys();
+    //i'm definitely using arrow keys instead of WASD as an homage to old shmup pc-94 games and not because i couldn't get it working
+
+    gun = this.add.particles(0, 0, "circle", {
+        active: false,
+        gravityY: -200,
+        lifespan: 1000000,
+        // accelerationY: -200,
+        angle: 0,
+        // color: "#ff0000",
+        scaleX: 0.5,
+        scaleY: 0.5,
+        //moveToY: 0,
+        // speed: 100,
+        // speedX: 0,
+        speedY: -200,
+        //x: player.x,
+        //y: player.y + 20
+        follow: player,
+        followOffset: {
+             x: 0,
+             y: -20,
+         }  
+        // i would like to have a STRONGLY worded conversation with the phaser logic that makes it so having ANY number but 0 in the instantiation code for the particle emitter should break the follow config
+    });
+    //////////////////////////////////////////////////////////////// big barrier
+    // boss attack logic
+    this.spellCycle = this.time.addEvent({
+        delay: 15000, // 15 seconds
+        callback: callSpellCard,
+        callbackScope: this,
+        loop: true,
+    });
+    spiralAttack = this.add.particles(boss.x, boss.y, "redcircle",{
+        active: true,
+        particleTint: 0xff0004,
+        speed: 100,
+        lifespan: 10000,
+        scale: 0.01,
+        radial: true,
+        //follow: boss,
+        
+    });
+    spiralAttack.stop();
+
+    rainZone = new Phaser.Geom.Rectangle(0, 1, 600, 1);
+    rainAttack = this.add.particles(0, 0, "redcircle",{
+        active: true,
+        frequency: 25,
+        particleTint: 0xff0004,
+        gravityY: 50,
+        lifespan: 10000,
+        scale: 0.01,
+        emitZone: {
+            type: 'random',
+            source: rainZone,
+            stepRate: 10,
+        }
+    });
+    rainAttack.stop();
     
+    circleZone = new Phaser.Geom.Circle(0, 0, 200);
+    circleAttack1 =  this.add.particles (player.x, player.y, "redcircle", {
+        active:true,
+        speed: 0,
+        particleTint: 0xff0004,
+        scale: {start: 0.05, end: 0},
+        lifespan: 12000,
+        stopAfter: 48,
+        emitZone: {
+            type: 'edge',
+            source: circleZone,
+            quantity: 48
+        }
+    });
+    circleAttack1.stop();
+    circleAttack2 = this.add.particles(player.x, boss.y, "redcircle", {
+        active:true,
+        particleTint: 0xff0004,
+        speed: 100,
+        lifespan: 10000,
+        gravityY: 85,
+        scale: 0.01
+    });
+    circleAttack2.stop();
+
+    callSpellCard()
+    /////////////////////////////////////////////////////////////////////////////////////
+}
+function update(time, delta){ // this function is ran periodically to update the game state
+    // player update
+    playerUpdate();
+
+    // ui updates
+    bossHealthBar.setText("Boss Health: " + bossHp);
+    timeTest.setText("time: " + time + ", " + delta + "\nIF YOU ARE SEEING THIS, \nSOMETHING IS BUGGED");
+    playerHealthBar.setText("Player Health: " + playerHp);
+
+    // collision for the player shooting the boss
+    const gunToBossCollision = gun.overlap(boss.body);
+
+    gunToBossCollision.forEach(gun => {
+        gun.kill();
+        bossHp -= 10;
+    });
+
+    // collision for the boss hitting the player
+    const spiralAttackCollision = spiralAttack.overlap(player.body);
+    const rainAttackCollision = rainAttack.overlap(player.body);
+    const circleAttack1Collision = circleAttack1.overlap(player.body);
+    const circleAttack2Collision = circleAttack2.overlap(player.body);
+
+
+    // i know i can redo this code and make it much simpler / a function but i'm really not in the mood
+    spiralAttackCollision.forEach(spiralAttack =>{
+        spiralAttack.kill();
+        playerHp -= 1;
+        player.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
+        this.time.delayedCall(250, () =>
+        player.clearTint());
+    });
+
+    rainAttackCollision.forEach(rainAttack =>{
+        rainAttack.kill();
+        playerHp -= 1;
+        player.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
+        this.time.delayedCall(250, () =>
+        player.clearTint());
+    });
+
+    circleAttack1Collision.forEach(circleAttack1 =>{
+        circleAttack1.kill();
+        playerHp -= 1;
+        player.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
+        this.time.delayedCall(250, () =>
+        player.clearTint());
+    });
+
+    circleAttack2Collision.forEach(circleAttack2 =>{
+        circleAttack2.kill();
+        playerHp -= 1;
+        player.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
+        this.time.delayedCall(250, () =>
+        player.clearTint());
+    });
+    //spellcard updates
+    spiralAttack.angle += .1;
+
+
+    if(playerHp <= 0){
+        game.destroy(true);
+        alert("you died");
+    }
+    if(bossHp <= 0){
+        game.destroy(true);
+        alert("you won!");
+    }
 }
 
-function update(){ // this function is ran periodically to update the game state
-    // player movement
-    if (this.cursors.left.isDown){
-        playerMove("left");
+function playerUpdate(){
+    
+
+    // slow move detection
+    if(cursors.shift.isDown){
+        isShiftDown = true;
+    } else{
+        isShiftDown = false;
     }
-    else if(this.cursors.right.isDown){
-        playerMove("right");
-    }else if(this.cursors.up.isDown){
-        playerMove("up");
+
+    // LEFT AND RIGHT //////////////////////////////////////////////
+    if(cursors.left.isDown && !(cursors.right.isDown)){
+        if(isShiftDown){
+            player.setVelocityX(-80);
+        }else{
+            player.setVelocityX(-160);
+        }
     }
-    else if(this.cursors.down.isDown){
-        playerMove("down");
-    }else{
+    else if(cursors.right.isDown && !(cursors.left.isDown)){
+        if(isShiftDown){
+            player.setVelocityX(80);
+        } else{
+            player.setVelocityX(160);
+        }
+    } else{
         player.setVelocityX(0);
+    }
+
+    // UP AND DOWN //////////////////////////////////////////////
+    if(cursors.up.isDown && !(cursors.down.isDown)){
+        if(isShiftDown){
+            player.setVelocityY(-80);
+        } else{
+            player.setVelocityY(-160);
+        }
+    }
+    else if(cursors.down.isDown && !(cursors.up.isDown)){
+        if(isShiftDown){
+            player.setVelocityY(80);
+        } else{
+            player.setVelocityY(160);
+        }
+    } else{
         player.setVelocityY(0);
     }
+
+    // VECTOR NORMALIZATION (this is doing a whole lot of not working so its commented out)
+    // if(player.body.velocity.x != 0 && player.body.velocity.y != 0){
+    //     cVectorSpeed = (Math.sqrt((player.body.velocity.x*player.body.velocity.x) + (player.body.velocity.y*player.body.velocity.y)));
+    //     player.setVelocityX(cVectorSpeed);
+    //     player.setVelocityY(cVectorSpeed);
+    // }
+
+    //player actions that ARENT moving
+
+    // shooting
+    if(cursors.space.isDown){
+        gun.active = true;
+        gun.start()
+    } else{
+        gun.stop()
+    }
+
+    // maybe do bomb here?
+
 }
 
-
-function playerMove(key){
-    if(key === "up"){
-        player.setVelocityY(160);
+function callSpellCard(){
+    prevRandom = random;
+    random = Math.floor(Math.random() * 3);
+    while(prevRandom === random){
+        random = Math.floor(Math.random() * 3);
     }
-    else if(key === "down"){
-        player.setVelocityY(-160);
+    //gravWellChance = Math.floor(Math.random() * 5); // absolutely demonic concept, if there's time do this
+    if(random === 0){ // THE SPINNER
+        spiralAttack.start(0, 14000);
     }
-    else if(key === "left"){
-        player.setVelocityX(-160);
+    if(random === 1){ // THE DROPPER
+        rainAttack.start(0, 14000);
     }
-    else if(key === "right"){
-        player.setVelocityX(160);
-    }
-    else{
-        window.alert("Error! playerMove function called without key parameter passed") // fallback error message just in case
+    if(random === 2){ // THE CIRCLE
+        circleAttack1.start(0, 14000);
+        circleAttack2.start(0, 14000);
     }
 }
+
