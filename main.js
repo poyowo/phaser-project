@@ -53,7 +53,7 @@ function create(){ // after loading the assets, they are actually used by this f
     // cirno and reimu i mean player and boss elements
     boss = this.physics.add.image(300, 200, "obama").setScale(0.1);
     player = this.physics.add.image(300, 700, "circle").setScale(.5);
-    player.body.setColliderWorldBounds(true);
+    //player.body.setColliderWorldBounds(true);
 
     this.physics.world.setBounds(0,0, 600, 800);// idk if this actually did anything but just in case i'm not removing it
 
